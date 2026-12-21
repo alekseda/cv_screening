@@ -2,7 +2,9 @@
 Rule-based matching of a vacancy's requirement phrases against a candidate's
 skills. Deliberately NOT semantic/AI-driven: this is the auditable half of the
 score, so every match must be explainable as "these words matched that text".
-The semantic half of the score is handled separately by embeddings.
+The semantic side is handled separately by AI judgement (relevance_judge.py
+for responsibilities, skill_relevance_judge.py for requirements this pass
+misses).
 
 The tricky part is that JD-extracted requirements are phrases, not tidy tags -
 e.g. "MS Excel - Pivot tables and core formulas" needs to match a candidate

@@ -111,7 +111,6 @@ class VacancyRead(BaseModel):
     wage_max: float | None
     wage_currency: str
     scoring_weights: dict
-    embedding_error: str | None  # None + has embedding = ready for semantic matching
     extraction_error: str | None  # set if JD auto-extraction failed - check fields before trusting them
     created_by: uuid.UUID
     created_at: datetime

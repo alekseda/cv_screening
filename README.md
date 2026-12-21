@@ -6,15 +6,13 @@ Azerbaijani/Russian/English, scanned or text), and get every candidate ranked
 0-100 against that vacancy with a full, auditable breakdown of *why*.
 
 ## Stack
-- **Backend**: FastAPI (async), SQLAlchemy 2.0, PostgreSQL + pgvector, Alembic
+- **Backend**: FastAPI (async), SQLAlchemy 2.0, PostgreSQL, Alembic
 - **Frontend**: React (Vite)
 - **Auth**: JWT (python-jose) + bcrypt password hashing
 - **Parsing**: PyMuPDF (PDF text, position-ordered for multi-column layouts),
   python-docx (DOCX text), Tesseract OCR (aze+rus+eng) for scanned pages,
   Claude (tool use) for structuring into a fixed schema - Claude Haiku 4.5
   first, escalating to Claude Sonnet 5.5 when the result looks unreliable
-- **Embeddings**: Voyage AI (`voyage-multilingual-2`, 1024-dim) for
-  vacancy/candidate profile similarity
 - **AI judgement calls**: Claude Sonnet 5.5, used where the code found rule-based or
   embedding approaches genuinely don't work (see "How scoring works" below)
 
@@ -50,7 +48,7 @@ up-front thinking) and `strict` tools for the small schemas.
 ```bash
 cd backend
 cp .env.example .env
-# Edit .env: set a real JWT_SECRET_KEY and your ANTHROPIC_API_KEY / VOYAGE_API_KEY
+# Edit .env: set a real JWT_SECRET_KEY and your ANTHROPIC_API_KEY
 python -c "import secrets; print(secrets.token_urlsafe(64))"
 
 cd ..
@@ -58,7 +56,7 @@ docker compose up -d --build
 docker compose exec api alembic upgrade head
 ```
 
-Visit **http://localhost:8000/docs**. Both Postgres+pgvector and the app
+Visit **http://localhost:8000/docs**. Both Postgres and the app
 (with Tesseract's aze/rus/eng language packs baked into its image via
 `backend/Dockerfile`) are running in containers.
 
@@ -92,7 +90,7 @@ source venv/bin/activate        # Windows: venv\Scripts\activate
 pip install -r requirements.txt
 
 cp .env.example .env
-# Edit .env — set a real JWT_SECRET_KEY and your ANTHROPIC_API_KEY / VOYAGE_API_KEY
+# Edit .env — set a real JWT_SECRET_KEY and your ANTHROPIC_API_KEY
 python -c "import secrets; print(secrets.token_urlsafe(64))"
 ```
 
@@ -179,7 +177,7 @@ A few things worth checking as you test:
   level but `parsing_status` will be `"failed"` with the error in
   `parsing_error` - check there before assuming something else is broken.
 - Uploading the *same file* (by content hash) to a second vacancy skips
-  re-parsing entirely and reuses the first parse's structured data/embedding.
+  re-parsing entirely and reuses the first parse's structured data.
 
 ## Project layout
 ```
@@ -195,7 +193,6 @@ backend/
       llm_tools.py             # per-model tool-call arguments for every Claude call
       parsing/                # text_extraction, ai_structurer, canonicalizer,
                                #   jd_structurer, experience_calculator, pipeline
-      embeddings/              # voyage_client, text_builders
       scoring/                 # engine (combines everything below into one score)
         skill_matcher.py       #   literal token matching (the auditable first pass)
         skill_relevance_judge.py  # semantic fallback for what the token pass misses
@@ -209,7 +206,7 @@ backend/
   tests/test_scoring_scenarios.py  # ad-hoc engine scenarios, no DB/API keys needed
 frontend/
   src/                        # React app (App.jsx, ScoreBreakdown.jsx, api.js, ...)
-docker-compose.yml            # Postgres+pgvector + the app
+docker-compose.yml            # Postgres + the app
 ```
 
 ## How scoring works
@@ -251,9 +248,9 @@ narrow band regardless of actual fit, and tracks text *length* more than
 meaning (three jobs with the identical title scored three different
 numbers). Judging "is this job relevant to that role" is a
 language-understanding task, which is what an LLM is actually good at - see
-`relevance_judge.py`'s own docstring for the full writeup. The embedding
-comparison still exists as a last-resort fallback if the judgement call
-itself fails.
+`relevance_judge.py`'s own docstring for the full writeup. Embeddings (and
+pgvector) were later removed entirely; if the judgement call itself fails,
+the responsibilities component scores 0 and the breakdown says so.
 
 ### Skills: literal matching first, semantic fallback second
 
@@ -334,7 +331,7 @@ being evaluated against requirements it was never meant to satisfy.
 
 `backend/tests/test_scoring_scenarios.py` runs the engine through a set of
 scenarios (strong match, over-qualified degree, final-year student, non-CV
-upload, over-budget wage, missing embeddings, and more) with no DB or API
+upload, over-budget wage, no relevance judgement, and more) with no DB or API
 keys required - a quick sanity check after touching scoring logic:
 ```bash
 python backend/tests/test_scoring_scenarios.py

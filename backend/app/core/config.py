@@ -38,18 +38,15 @@ class Settings(BaseSettings):
     # substantial input, etc. - see ai_structurer.py). The escalation tier is
     # a success-rate safety net and must not be removed to save cost.
     ANTHROPIC_MODEL_STRUCTURING_DEFAULT: str = "claude-haiku-4-5-20251001"
-    VOYAGE_API_KEY: str | None = None
-    EMBEDDING_MODEL: str = "voyage-multilingual-2"
-    EMBEDDING_DIM: int = 1024  # voyage-multilingual-2 output dimension
 
     # --- Resume parsing (Phase 2) ---
     OCR_LANGUAGES: str = "aze+rus+eng"  # Tesseract language codes
     MAX_RESUME_TEXT_CHARS: int = 15000  # truncate before sending to the AI structurer
 
     # --- Concurrency (efficiency pass) ---
-    # Bulk uploads process this many files' extract/structure/embed pipeline
+    # Bulk uploads process this many files' extract/structure pipeline
     # concurrently (worker threads, bounded by a semaphore) instead of one at
-    # a time. Raise if the Anthropic/Voyage rate limits on your account allow
+    # a time. Raise if the Anthropic rate limits on your account allow
     # more headroom; lower if you see 429s during large batch uploads.
     MAX_CONCURRENT_PARSES: int = 8
 

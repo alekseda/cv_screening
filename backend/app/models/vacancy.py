@@ -1,12 +1,10 @@
 import uuid
 from datetime import datetime
 
-from pgvector.sqlalchemy import Vector
 from sqlalchemy import JSON, DateTime, Float, ForeignKey, String, Text, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.config import settings
 from app.db.base import Base
 
 # Default scoring weights. Stored per-vacancy so recruiters can tune them
@@ -38,7 +36,7 @@ class Vacancy(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
-    description: Mapped[str] = mapped_column(Text, nullable=False)  # raw JD text, used for embedding + extraction
+    description: Mapped[str] = mapped_column(Text, nullable=False)  # raw JD text, used for extraction
     responsibilities: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     # Explicit structured requirements (recruiter-entered or AI-extracted, drives hard filters)
@@ -87,18 +85,6 @@ class Vacancy(Base):
 
     # Configurable scoring weights (see DEFAULT_SCORING_WEIGHTS above)
     scoring_weights: Mapped[dict] = mapped_column(JSON, default=lambda: dict(DEFAULT_SCORING_WEIGHTS))
-
-    # Embedding of `description` (+ requirements), populated in Phase 3.
-    # Drives the overall semantic score (candidate profile <-> whole vacancy).
-    embedding: Mapped[list[float] | None] = mapped_column(Vector(settings.EMBEDDING_DIM), nullable=True)
-    # Separate embedding of `responsibilities` alone (Phase 4). Used ONLY for
-    # per-job relevance weighting: each of a candidate's jobs is compared against
-    # what the role actually involves day-to-day, rather than against the whole
-    # posting (which includes requirements/boilerplate that would muddy the signal).
-    responsibilities_embedding: Mapped[list[float] | None] = mapped_column(
-        Vector(settings.EMBEDDING_DIM), nullable=True
-    )
-    embedding_error: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     # Set if the JD auto-extraction call failed (e.g. missing ANTHROPIC_API_KEY) -
     # any fields the recruiter didn't manually provide will have fallen back to

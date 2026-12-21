@@ -4,19 +4,16 @@ structure via Claude -> persist both raw_text and structured_data on the
 Candidate row.
 
 EFFICIENCY PASS NOTES (cost + time reduction, no accuracy change):
-  1. `_sync_job_embeddings` no longer makes per-job Voyage calls - that data
-     was superseded by AI-judged relevance and nothing reads it (see the
-     function's own docstring below).
-  2. The blocking extract -> structure -> embed work (`_run_extract_and_structure`)
-     is now a pure function with no DB access, so `parse_and_store_many` can run
+  1. The blocking extract -> structure work (`_run_extract_and_structure`)
+     is a pure function with no DB access, so `parse_and_store_many` can run
      it concurrently across many files in worker threads (anyio.to_thread),
      bounded by a semaphore. This is what turns N sequential AI round-trips
      into ceil(N / MAX_CONCURRENT_PARSES) rounds of wall-clock time for a bulk
      upload, without adding a new job queue / infra dependency.
-  3. `apply_cached_parse` lets an identical file (by content hash) uploaded to
-     a second vacancy skip extraction/structuring/embedding entirely and reuse
-     the first parse's results - see routes/candidates.py for where this is
-     checked before the pipeline runs at all.
+  2. `apply_cached_parse` lets an identical file (by content hash) uploaded to
+     a second vacancy skip extraction/structuring entirely and reuse the first
+     parse's results - see routes/candidates.py for where this is checked
+     before the pipeline runs at all.
 
 Kept as plain functions (not a class) since each step is independently
 useful - e.g. /candidates/{id}/reparse only needs the structuring step,
@@ -28,21 +25,17 @@ import uuid
 from dataclasses import dataclass
 
 import anyio
-from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.models.candidate import Candidate
-from app.models.candidate_job_embedding import CandidateJobEmbedding
-from app.services.embeddings.text_builders import build_candidate_embedding_text
-from app.services.embeddings.voyage_client import EmbeddingError, embed_text
 from app.services.parsing.ai_structurer import ResumeStructuringError, structure_resume
 from app.services.parsing.canonicalizer import augment_sql_implies_statistics, canonicalize_or_fallback
 from app.services.parsing.experience_calculator import compute_total_experience
 from app.services.parsing.text_extraction import TextExtractionError, extract_text
 
 # Bounded concurrency for bulk uploads: enough to overlap network-bound AI/OCR
-# calls meaningfully, low enough not to hammer the Anthropic/Voyage rate
+# calls meaningfully, low enough not to hammer the Anthropic rate
 # limits or spike memory from many PDFs/images in flight at once. Tunable via
 # env if a given deployment's rate limits allow more headroom.
 MAX_CONCURRENT_PARSES = settings.MAX_CONCURRENT_PARSES
@@ -62,20 +55,18 @@ def save_upload_file(vacancy_id: uuid.UUID, candidate_id: uuid.UUID, filename: s
 
 @dataclass
 class PipelineResult:
-    """Outcome of the blocking extract -> structure -> embed pipeline for one
-    file. Pure data, no DB access - safe to produce inside a worker thread."""
+    """Outcome of the blocking extract -> structure pipeline for one file.
+    Pure data, no DB access - safe to produce inside a worker thread."""
     ok: bool
     raw_text: str | None = None
     structured: dict | None = None
-    embedding: list[float] | None = None
-    embedding_error: str | None = None
     error: str | None = None
 
 
-def _structure_and_embed(raw_text: str) -> PipelineResult:
-    """AI-structure already-extracted text, compute derived fields, and embed
-    the resulting profile. No file/OCR I/O here - used both by the full
-    pipeline and by reparse (which starts from stored raw_text)."""
+def _structure(raw_text: str) -> PipelineResult:
+    """AI-structure already-extracted text and compute derived fields. No
+    file/OCR I/O here - used both by the full pipeline and by reparse (which
+    starts from stored raw_text)."""
     try:
         structured = structure_resume(raw_text)
     except ResumeStructuringError as e:
@@ -101,30 +92,18 @@ def _structure_and_embed(raw_text: str) -> PipelineResult:
     skills_canonical = canonicalize_or_fallback(skills)
     structured["skills_canonical"] = augment_sql_implies_statistics(skills, skills_canonical)
 
-    embedding: list[float] | None = None
-    embedding_error: str | None = None
-    try:
-        embedding = embed_text(build_candidate_embedding_text(structured))
-    except EmbeddingError as e:
-        # Failure here doesn't invalidate the parse; the structured data is
-        # still fully usable, just not semantically searchable until retried.
-        embedding_error = str(e)
-
-    return PipelineResult(
-        ok=True, raw_text=raw_text, structured=structured,
-        embedding=embedding, embedding_error=embedding_error,
-    )
+    return PipelineResult(ok=True, raw_text=raw_text, structured=structured)
 
 
 def _run_extract_and_structure(file_path: str, original_filename: str) -> PipelineResult:
-    """Full blocking pipeline for one file: extract -> structure -> embed.
+    """Full blocking pipeline for one file: extract -> structure.
     No DB access - this is the unit of work parallelized across threads for
     bulk uploads (see parse_and_store_many)."""
     try:
         raw_text = extract_text(file_path, original_filename)
     except TextExtractionError as e:
         return PipelineResult(ok=False, error=str(e))
-    return _structure_and_embed(raw_text)
+    return _structure(raw_text)
 
 
 def _apply_pipeline_result(candidate: Candidate, result: PipelineResult) -> None:
@@ -157,8 +136,6 @@ def _apply_pipeline_result(candidate: Candidate, result: PipelineResult) -> None
     candidate.current_degree_level = structured.get("current_degree_level")
     candidate.current_year_of_study = structured.get("current_year_of_study")
     candidate.expected_graduation_year = structured.get("expected_graduation_year")
-    candidate.embedding = result.embedding
-    candidate.embedding_error = result.embedding_error
     candidate.parsing_status = "success"
     candidate.parsing_error = None
 
@@ -166,7 +143,7 @@ def _apply_pipeline_result(candidate: Candidate, result: PipelineResult) -> None
 def apply_cached_parse(candidate: Candidate, source: Candidate) -> None:
     """Copies a previously-parsed Candidate's results onto a new row for a
     different vacancy upload of the IDENTICAL file (same content hash) -
-    skips extraction, AI structuring, and embedding entirely.
+    skips extraction and AI structuring entirely.
 
     This is the single largest cost/time lever in the pipeline: the same
     resume submitted to several vacancy postings (a very common real-world
@@ -192,32 +169,8 @@ def apply_cached_parse(candidate: Candidate, source: Candidate) -> None:
     candidate.current_degree_level = source.current_degree_level
     candidate.current_year_of_study = source.current_year_of_study
     candidate.expected_graduation_year = source.expected_graduation_year
-    candidate.embedding = source.embedding
-    candidate.embedding_error = source.embedding_error
     candidate.parsing_status = "success"
     candidate.parsing_error = None
-
-
-async def _sync_job_embeddings(db: AsyncSession, candidate: Candidate) -> None:
-    """EFFICIENCY NOTE (cost reduction pass): this used to embed every job in a
-    candidate's work_history individually via Voyage (one API call per job).
-    That approach was superseded by AI-judged relevance (see
-    services/scoring/relevance_judge.py's docstring: "Why this replaced
-    embedding cosine similarity") - the resulting `candidate_job_embeddings`
-    rows have not been read by any query in the codebase since. Per-job
-    embedding calls were still being made on every parse, silently paying for
-    and storing data nothing consumes.
-
-    This function is now a deliberate no-op: it clears any legacy rows so old
-    data doesn't linger, and returns without making any embedding calls.
-    Removing it entirely (rather than just skipping the call) is left for a
-    follow-up migration that drops the candidate_job_embeddings table - kept
-    as-is here to avoid touching the schema in an efficiency pass.
-
-    Net effect: N-1 fewer embedding calls per candidate with N jobs, zero
-    change to any scored output (this data was never an input to scoring).
-    """
-    await db.execute(delete(CandidateJobEmbedding).where(CandidateJobEmbedding.candidate_id == candidate.id))
 
 
 async def parse_and_store(db: AsyncSession, candidate: Candidate) -> Candidate:
@@ -233,21 +186,19 @@ async def parse_and_store(db: AsyncSession, candidate: Candidate) -> Candidate:
         _run_extract_and_structure, candidate.file_path, candidate.original_filename
     )
     _apply_pipeline_result(candidate, result)
-    await _sync_job_embeddings(db, candidate)  # no-op; clears legacy rows only
     await db.commit()
     await db.refresh(candidate)
     return candidate
 
 
 async def parse_and_store_many(db: AsyncSession, candidates: list[Candidate]) -> list[Candidate]:
-    """Runs the blocking extract -> structure -> embed pipeline CONCURRENTLY
+    """Runs the blocking extract -> structure pipeline CONCURRENTLY
     across many candidates (bounded by MAX_CONCURRENT_PARSES worker threads),
     then applies and commits results sequentially.
 
     This is the main wall-clock fix for bulk uploads: previously each file was
-    processed fully in sequence inside the request (extract, then a blocking
-    Claude call, then a blocking Voyage call, one file at a time - the module
-    docstring in voyage_client.py flagged this as a known future bottleneck).
+    processed fully in sequence inside the request (extract, then blocking
+    AI calls, one file at a time).
     With N candidates and C = MAX_CONCURRENT_PARSES, wall-clock time for the
     AI-bound work goes from roughly N call-latencies to roughly N/C - the
     calls themselves aren't cheaper, but they overlap instead of queueing.
@@ -271,7 +222,6 @@ async def parse_and_store_many(db: AsyncSession, candidates: list[Candidate]) ->
 
     for candidate, result in zip(candidates, results):
         _apply_pipeline_result(candidate, result)
-        await _sync_job_embeddings(db, candidate)  # no-op; clears legacy rows only
 
     await db.commit()
     for candidate in candidates:
@@ -286,13 +236,11 @@ async def reparse_from_stored_text(db: AsyncSession, candidate: Candidate) -> Ca
     if not candidate.raw_text or not candidate.raw_text.strip():
         raise ResumeStructuringError("No stored raw text to re-parse from - re-upload the file")
 
-    result = await anyio.to_thread.run_sync(_structure_and_embed, candidate.raw_text)
+    result = await anyio.to_thread.run_sync(_structure, candidate.raw_text)
     _apply_pipeline_result(candidate, result)
     # Matches original semantics: a structuring failure is recorded on the row
     # (parsing_status="failed") and returned normally, not raised - only the
     # missing-raw-text precondition above raises (the route maps that to 400).
-    if result.ok:
-        await _sync_job_embeddings(db, candidate)  # no-op; clears legacy rows only
 
     await db.commit()
     await db.refresh(candidate)
