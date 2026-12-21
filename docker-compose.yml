@@ -1,4 +1,4 @@
-# Local/dev stack: Postgres+pgvector plus the FastAPI app itself. The app
+# Local/dev stack: Postgres plus the FastAPI app itself. The app
 # needs its own image (see backend/Dockerfile) because Tesseract's
 # Azerbaijani/Russian language packs are a system package, not something
 # `pip install` can provide.
@@ -8,7 +8,7 @@
 # Tesseract + the aze/rus/eng language packs are installed on the host too.
 services:
   db:
-    image: pgvector/pgvector:pg16
+    image: postgres:16
     container_name: cvscreen-db
     restart: unless-stopped
     environment:

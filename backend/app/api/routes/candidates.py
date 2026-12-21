@@ -14,7 +14,6 @@ from app.models.user import User
 from app.models.vacancy import Vacancy
 from app.schemas.candidate import (
     CandidateRead,
-    CandidateSimilarity,
     CandidateSummary,
     CandidateUploadResult,
     CandidateWageUpdate,
@@ -53,7 +52,7 @@ async def upload_candidates(
     *before* the file is ever parsed - which matters because if that
     expectation is already at or above the vacancy's wage-veto threshold
     (see wage_matcher.HARD_FAIL_MULTIPLE), there is no point spending the
-    parsing/embedding/relevance-judgement calls on that resume at all: the
+    parsing/relevance-judgement calls on that resume at all: the
     candidate will score 0 regardless of anything else. Such a candidate's
     file is still stored (for the audit trail) but never sent through the AI
     pipeline - parsing_status is set to "skipped_wage_veto" instead.
@@ -66,7 +65,7 @@ async def upload_candidates(
         pipeline is skipped for it entirely - status "cached" in the response.
       - Concurrent processing: files that DO need the full pipeline are no
         longer run one at a time inside this request. They're batched through
-        parse_and_store_many, which runs the blocking extract/structure/embed
+        parse_and_store_many, which runs the blocking extract/structure
         work for all of them concurrently (bounded by MAX_CONCURRENT_PARSES
         worker threads) - see that function's docstring for the wall-clock
         math. For a few hundred resumes this is the difference between
@@ -142,7 +141,7 @@ async def upload_candidates(
 
         # Wage prescreen: if the recruiter already knows this candidate wants
         # at least double the vacancy's budget, skip the entire AI pipeline -
-        # text extraction, structuring, embeddings, relevance judgement - none
+        # text extraction, structuring, relevance judgement - none
         # of it can change a result the wage alone already determines. Reuses
         # the exact same threshold as the scoring engine's own wage veto, so
         # the two can never disagree.
@@ -162,7 +161,7 @@ async def upload_candidates(
 
         # Content-hash reuse: has this exact file already been successfully
         # parsed anywhere (any vacancy)? If so, copy those results instead of
-        # re-running extraction/structuring/embedding.
+        # re-running extraction/structuring.
         cached_source = (
             await db.execute(
                 select(Candidate)
@@ -218,44 +217,6 @@ async def list_candidates(
         select(Candidate).where(Candidate.vacancy_id == vacancy_id).order_by(Candidate.created_at.desc())
     )
     return result.scalars().all()
-
-
-@router.get("/vacancies/{vacancy_id}/candidates/by-similarity", response_model=list[CandidateSimilarity])
-async def list_candidates_by_similarity(
-    vacancy_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    """Phase 3 preview: candidates for this vacancy ranked by semantic
-    (embedding) similarity ALONE. This is NOT the final match score - Phase 4
-    will blend this with rule-based hard filters (skills/experience/education).
-    Useful now to sanity-check that embeddings are being generated and are
-    actually distinguishing relevant from irrelevant resumes."""
-    vacancy = await db.get(Vacancy, vacancy_id)
-    if vacancy is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Vacancy not found")
-    if vacancy.embedding is None:
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST,
-            "This vacancy has no embedding yet - see embedding_error on the vacancy, "
-            "or try POST /vacancies/{id}/recompute-embedding",
-        )
-
-    distance = Candidate.embedding.cosine_distance(vacancy.embedding)
-    stmt = (
-        select(Candidate, distance.label("distance"))
-        .where(Candidate.vacancy_id == vacancy_id, Candidate.embedding.is_not(None))
-        .order_by(distance)
-    )
-    rows = (await db.execute(stmt)).all()
-
-    return [
-        CandidateSimilarity(
-            candidate=CandidateSummary.model_validate(candidate),
-            semantic_score=round((1 - cosine_distance) * 100, 1),
-        )
-        for candidate, cosine_distance in rows
-    ]
 
 
 @router.get("/candidates/{candidate_id}", response_model=CandidateRead)

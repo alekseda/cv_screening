@@ -6,13 +6,10 @@ field would sail past a three-year requirement. But zeroing out non-matching
 experience is equally wrong - a year in IT support is genuinely worth
 something toward a sysadmin role, just not as much as a year of sysadmin work.
 
-So each job's duration is multiplied by a relevance weight in [0, 1], derived
-from cosine similarity between that job's embedding and the vacancy's
-*responsibilities* embedding. Responsibilities rather than the whole posting
-because what a role involves day-to-day is the meaningful comparison; and the
-job's *description* rather than its title, because titles are unreliable (two
-"Manager" roles can be completely different jobs). Titles are used only as a
-fallback when a job has no description.
+So each job's duration is multiplied by a relevance weight in [0, 1]: the
+AI-judged relevance of that job to the vacancy's *responsibilities* (see
+relevance_judge.py). Responsibilities rather than the whole posting because
+what a role involves day-to-day is the meaningful comparison.
 
 Overlapping periods are handled by splitting time into disjoint segments and
 taking the highest relevance among the jobs covering each segment - so
@@ -22,40 +19,6 @@ alongside an irrelevant one credits the relevant one.
 from datetime import date
 
 from app.services.parsing.experience_calculator import DAYS_PER_YEAR, parse_partial_date, resolve_job_period
-
-# Above this similarity, two roles are treated as being in the same broad field
-# (e.g. network admin vs sysadmin) and get floored at ADJACENT_FIELD_FLOOR.
-#
-# NOTE: these are starting points, not settled constants. Cosine similarity
-# between professional-prose texts clusters in a narrower band than people
-# expect (shared workplace vocabulary keeps even unrelated pairs off zero), so
-# they should be calibrated against real vacancy/CV pairs once there's data.
-# They're exposed in the score breakdown precisely so that tuning is possible.
-ADJACENT_FIELD_THRESHOLD = 0.5
-ADJACENT_FIELD_FLOOR = 0.7
-
-
-def cosine_similarity(a: list[float], b: list[float]) -> float:
-    """Plain cosine similarity. Computed in Python rather than in the database
-    because scoring already holds both vectors in memory at this point."""
-    if not a or not b or len(a) != len(b):
-        return 0.0
-    dot = sum(x * y for x, y in zip(a, b))
-    norm_a = sum(x * x for x in a) ** 0.5
-    norm_b = sum(y * y for y in b) ** 0.5
-    if norm_a == 0 or norm_b == 0:
-        return 0.0
-    return dot / (norm_a * norm_b)
-
-
-def relevance_from_similarity(similarity: float) -> float:
-    """Maps raw similarity to a relevance weight, with a floor for
-    same-field-adjacent work. Clamped to [0, 1] - cosine can go negative,
-    which would otherwise subtract experience."""
-    similarity = max(0.0, min(1.0, similarity))
-    if similarity >= ADJACENT_FIELD_THRESHOLD:
-        return max(similarity, ADJACENT_FIELD_FLOOR)
-    return similarity
 
 
 def compute_relevant_experience(
@@ -67,7 +30,7 @@ def compute_relevant_experience(
 
     `job_relevances` maps a job's index in `jobs` to its relevance weight.
     Jobs with no entry default to 1.0 - if relevance couldn't be computed
-    (e.g. the embedding failed), it's better to count the experience at face
+    (e.g. the relevance judgement failed), it's better to count the experience at face
     value than to silently erase it.
 
     Returns (weighted_years, per_job_audit, is_estimate). is_estimate is True

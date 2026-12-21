@@ -11,7 +11,7 @@ from app.db.base import Base
 class Match(Base):
     """A scored candidate/vacancy pair. Stored (not just computed on the fly)
     so recruiters can revisit results and so weight changes can be re-run
-    without re-parsing/re-embedding.
+    without re-parsing.
 
     `score_breakdown` is the auditability contract - it must always contain
     enough detail to answer "why did this candidate get this score", e.g.:
@@ -20,7 +20,6 @@ class Match(Base):
       "matched_preferred_skills": [...], "missing_preferred_skills": [...],
       "experience_check": {"required": 3, "candidate": 4.5, "passed": true},
       "education_check": {"required": "bachelor", "candidate": "master", "passed": true},
-      "semantic_similarity_raw": 0.71,
       "weights_used": {...}
     }
     """

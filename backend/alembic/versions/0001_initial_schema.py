@@ -8,19 +8,21 @@ Create Date: 2026-07-15
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
-from pgvector.sqlalchemy import Vector
 
 revision = "0001"
 down_revision = None
 branch_labels = None
 depends_on = None
 
-EMBEDDING_DIM = 1024  # voyage-multilingual-2
+# The embedding columns were originally pgvector `vector(1024)` columns. The
+# embedding feature (and pgvector) was removed in 0016, which drops them. They
+# are created here as plain float arrays so a fresh database never needs the
+# pgvector extension; databases that already ran this with the old vector type
+# are cleaned up by 0016 the same way.
+EMBEDDING_COLUMN_TYPE = postgresql.ARRAY(sa.Float)
 
 
 def upgrade() -> None:
-    op.execute("CREATE EXTENSION IF NOT EXISTS vector")
-
     op.create_table(
         "users",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
@@ -42,7 +44,7 @@ def upgrade() -> None:
         sa.Column("min_experience_years", sa.Float, nullable=False, server_default="0"),
         sa.Column("education_requirement", sa.String(50), nullable=False, server_default="none"),
         sa.Column("scoring_weights", sa.JSON, nullable=False),
-        sa.Column("embedding", Vector(EMBEDDING_DIM), nullable=True),
+        sa.Column("embedding", EMBEDDING_COLUMN_TYPE, nullable=True),
         sa.Column("created_by", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id"), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
@@ -58,7 +60,7 @@ def upgrade() -> None:
         sa.Column("structured_data", sa.JSON, nullable=True),
         sa.Column("detected_language", sa.String(10), nullable=True),
         sa.Column("total_experience_years", sa.Float, nullable=True),
-        sa.Column("embedding", Vector(EMBEDDING_DIM), nullable=True),
+        sa.Column("embedding", EMBEDDING_COLUMN_TYPE, nullable=True),
         sa.Column("parsing_status", sa.String(20), nullable=False, server_default="pending"),
         sa.Column("parsing_error", sa.Text, nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
@@ -85,4 +87,3 @@ def downgrade() -> None:
     op.drop_table("candidates")
     op.drop_table("vacancies")
     op.drop_table("users")
-    op.execute("DROP EXTENSION IF EXISTS vector")

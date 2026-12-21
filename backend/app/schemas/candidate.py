@@ -34,7 +34,6 @@ class CandidateSummary(BaseModel):
     document_type: str | None
     wage_expectation: float | None
     wage_currency: str | None
-    embedding_error: str | None
     created_at: datetime
 
 
@@ -54,14 +53,6 @@ class CandidateUploadResult(BaseModel):
     candidate_id: uuid.UUID | None
     status: str  # "success" | "failed" | "rejected"
     error: str | None = None
-
-
-class CandidateSimilarity(BaseModel):
-    """Phase 3 preview - semantic similarity ONLY, not the final Phase 4 score
-    (which will blend this with hard filters on skills/experience/education)."""
-
-    candidate: CandidateSummary
-    semantic_score: float  # 0-100, cosine similarity scaled
 
 
 class CandidateWageUpdate(BaseModel):

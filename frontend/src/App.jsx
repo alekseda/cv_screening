@@ -547,8 +547,8 @@ function VacancyDetail({ vacancyId, onBack }) {
     setRescoring(true);
     try {
       // Re-runs scoring for every candidate against the vacancy's CURRENT
-      // weights/requirements. Cheap: reuses stored parses, embeddings and
-      // cached relevance judgements — nothing is re-parsed or re-embedded.
+      // weights/requirements. Cheap: reuses stored parses and cached
+      // relevance judgements — nothing is re-parsed.
       await api.scoreVacancy(vacancyId);
       loadRanking();
     } catch (err) {

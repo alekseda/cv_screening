@@ -1,12 +1,10 @@
 import uuid
 from datetime import datetime
 
-from pgvector.sqlalchemy import Vector
 from sqlalchemy import JSON, DateTime, ForeignKey, String, Text, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.config import settings
 from app.db.base import Base
 
 
@@ -29,7 +27,7 @@ class Candidate(Base):
 
     # SHA-256 of the uploaded file's bytes. Lets the SAME resume, uploaded
     # against a second (or third...) vacancy, reuse the first parse's results
-    # instead of paying for extraction/structuring/embedding again - see
+    # instead of paying for extraction/structuring again - see
     # services/parsing/pipeline.apply_cached_parse and the lookup in
     # api/routes/candidates.upload_candidates. Indexed for the lookup; not
     # unique, since the SAME hash legitimately appears once per vacancy a
@@ -70,12 +68,6 @@ class Candidate(Base):
     current_degree_level: Mapped[str | None] = mapped_column(String(30), nullable=True)
     current_year_of_study: Mapped[int | None] = mapped_column(nullable=True)
     expected_graduation_year: Mapped[int | None] = mapped_column(nullable=True)
-
-    # Embedding of the candidate's profile text (Phase 3). Null + embedding_error
-    # set if the Voyage call failed (e.g. missing API key) - doesn't block
-    # parsing success, since the structured data is still useful without it.
-    embedding: Mapped[list[float] | None] = mapped_column(Vector(settings.EMBEDDING_DIM), nullable=True)
-    embedding_error: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     parsing_status: Mapped[str] = mapped_column(
         String(20), default="pending"

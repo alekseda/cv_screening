@@ -45,8 +45,6 @@ def make_vacancy(**overrides):
         wage_max=800.0,
         wage_currency="AZN",
         scoring_weights=dict(DEFAULT_SCORING_WEIGHTS),
-        embedding=[0.1] * 1024,
-        responsibilities_embedding=[0.1] * 1024,
     )
     base.update(overrides)
     return SimpleNamespace(**base)
@@ -89,7 +87,6 @@ def make_candidate(**overrides):
         total_work_experience_years=1.4,
         wage_expectation=700.0,
         wage_currency="AZN",
-        embedding=[0.1] * 1024,
     )
     base.update(overrides)
     return SimpleNamespace(**base)
@@ -167,10 +164,13 @@ show(
     score_candidate(make_candidate(wage_expectation=1600.0), make_vacancy(), {}),
 )
 
-# 6. Missing embeddings -> semantic unavailable, falls back to hard filter only
-show(
-    "No embeddings (semantic unavailable)",
-    score_candidate(make_candidate(embedding=None), make_vacancy(embedding=None), {}),
+# 6. No relevance judgement -> responsibilities unavailable (scores 0), the
+# rest of the score still comes from the rule-based components
+result = score_candidate(make_candidate(), make_vacancy(), {})
+show("No relevance judgement (responsibilities unavailable)", result)
+assert result["breakdown"]["components"]["responsibilities"]["score"] == 0.0, (
+    f"Expected responsibilities to score 0 without a relevance judgement, got: "
+    f"{result['breakdown']['components']['responsibilities']}"
 )
 
 # 7. Required soft skill (e.g. "team player") should be excluded from scoring,

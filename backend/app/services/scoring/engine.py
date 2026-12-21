@@ -14,7 +14,7 @@ from datetime import date
 
 from app.models.vacancy import DEFAULT_SCORING_WEIGHTS
 from app.services.scoring.education_matcher import check_education
-from app.services.scoring.relevance import compute_relevant_experience, cosine_similarity
+from app.services.scoring.relevance import compute_relevant_experience
 from app.services.scoring.skill_matcher import apply_semantic_fallback, match_skill_list
 from app.services.scoring.wage_matcher import check_wage
 
@@ -145,15 +145,9 @@ def score_candidate(
     if best_job_relevance is not None:
         responsibilities_score = best_job_relevance
         responsibilities_basis = "best-matching job vs the vacancy's responsibilities (AI-judged)"
-    elif candidate.embedding is not None and vacancy.responsibilities_embedding is not None:
-        # Fallback only. Cosine here is weak (see relevance_judge.py) but is
-        # better than nothing when the judgement call was unavailable.
-        raw = cosine_similarity(list(candidate.embedding), list(vacancy.responsibilities_embedding))
-        responsibilities_score = max(0.0, min(1.0, raw))
-        responsibilities_basis = "candidate profile vs responsibilities (embedding fallback - less reliable)"
     else:
         responsibilities_score = 0.0
-        responsibilities_basis = "unavailable - no relevance judgement and no embedding"
+        responsibilities_basis = "unavailable - no relevance judgement (no work history, or the judgement call failed)"
 
     # --- Experience (relevance-weighted) ------------------------------------
     relevance_weights = {i: r.get("relevance", 1.0) for i, r in job_relevances.items()}

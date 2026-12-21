@@ -9,14 +9,15 @@ Create Date: 2026-07-24
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
-from pgvector.sqlalchemy import Vector
 
 revision = "0008"
 down_revision = "0007"
 branch_labels = None
 depends_on = None
 
-EMBEDDING_DIM = 1024  # voyage-multilingual-2
+# Originally pgvector `vector(1024)`; plain float arrays now so a fresh
+# database never needs pgvector. Both are dropped in 0016 - see 0001.
+EMBEDDING_COLUMN_TYPE = postgresql.ARRAY(sa.Float)
 
 
 def upgrade() -> None:
@@ -27,7 +28,7 @@ def upgrade() -> None:
         "vacancies",
         sa.Column("wage_currency", sa.String(10), nullable=False, server_default="AZN"),
     )
-    op.add_column("vacancies", sa.Column("responsibilities_embedding", Vector(EMBEDDING_DIM), nullable=True))
+    op.add_column("vacancies", sa.Column("responsibilities_embedding", EMBEDDING_COLUMN_TYPE, nullable=True))
 
     # --- candidates ---
     op.add_column("candidates", sa.Column("document_type", sa.String(30), nullable=True))
@@ -47,7 +48,7 @@ def upgrade() -> None:
         sa.Column("job_index", sa.Integer(), nullable=False),
         sa.Column("job_title", sa.String(500), nullable=True),
         sa.Column("source_text", sa.Text(), nullable=False),
-        sa.Column("embedding", Vector(EMBEDDING_DIM), nullable=True),
+        sa.Column("embedding", EMBEDDING_COLUMN_TYPE, nullable=True),
     )
     op.create_index("ix_candidate_job_embeddings_candidate_id", "candidate_job_embeddings", ["candidate_id"])
 

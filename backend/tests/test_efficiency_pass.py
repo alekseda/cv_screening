@@ -16,7 +16,6 @@ from types import SimpleNamespace
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("JWT_SECRET_KEY", "test-only-not-a-real-secret")
 os.environ.setdefault("ANTHROPIC_API_KEY", "test")
-os.environ.setdefault("VOYAGE_API_KEY", "test")
 
 from app.services.parsing.ai_structurer import _needs_escalation  # noqa: E402
 from app.services.parsing.pipeline import apply_cached_parse  # noqa: E402
@@ -32,7 +31,7 @@ COPIED_FIELDS = [
     "age", "date_of_birth", "height_cm", "education_level",
     "highest_completed_degree_graduation_year", "military_service",
     "currently_enrolled", "current_degree_level", "current_year_of_study",
-    "expected_graduation_year", "embedding", "embedding_error",
+    "expected_graduation_year",
 ]
 
 
@@ -45,7 +44,7 @@ def test_apply_cached_parse_copies_every_field():
         age=29, date_of_birth="1996", height_cm=170.0, education_level="bachelor",
         highest_completed_degree_graduation_year=2018, military_service="not_stated",
         currently_enrolled=False, current_degree_level=None, current_year_of_study=None,
-        expected_graduation_year=None, embedding=[0.1, 0.2, 0.3], embedding_error=None,
+        expected_graduation_year=None,
     )
     target = SimpleNamespace(**{f: None for f in COPIED_FIELDS},
                              parsing_status="pending", parsing_error="was pending")

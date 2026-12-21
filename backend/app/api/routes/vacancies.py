@@ -9,29 +9,10 @@ from app.db.session import get_db
 from app.models.user import User
 from app.models.vacancy import DEFAULT_SCORING_WEIGHTS, Vacancy
 from app.schemas.vacancy import EducationLevel, VacancyCreate, VacancyRead, VacancyUpdate
-from app.services.embeddings.text_builders import (
-    build_vacancy_embedding_text,
-    build_vacancy_responsibilities_text,
-)
-from app.services.embeddings.voyage_client import EmbeddingError, embed_text
 from app.services.parsing.canonicalizer import classify_and_canonicalize_or_fallback
 from app.services.parsing.jd_structurer import JDStructuringError, structure_vacancy
 
 router = APIRouter(prefix="/vacancies", tags=["vacancies"])
-
-# Fields that, when changed, invalidate the vacancy's embedding
-EMBEDDING_RELEVANT_FIELDS = {
-    "title",
-    "description",
-    "responsibilities",
-    "required_skills",
-    "preferred_skills",
-    "min_experience_years",
-    "education_requirement",
-    "accepts_current_students",
-    "graduation_year_min",
-    "graduation_year_max",
-}
 
 
 def _compute_skill_canonicals(vacancy: Vacancy) -> None:
@@ -54,24 +35,6 @@ def _compute_skill_canonicals(vacancy: Vacancy) -> None:
         vacancy.preferred_skills_type,
         vacancy.preferred_skills_language_code,
     ) = classify_and_canonicalize_or_fallback(vacancy.preferred_skills or [])
-
-
-def _compute_vacancy_embedding(vacancy: Vacancy) -> None:
-    """Computes both vacancy embeddings: the whole-posting one (drives the
-    overall semantic score) and the responsibilities-only one (drives per-job
-    relevance weighting during scoring).
-
-    Best-effort - a failed embedding call (e.g. missing VOYAGE_API_KEY) doesn't
-    block vacancy creation/editing, just leaves it un-embedded until retried
-    via POST /vacancies/{id}/recompute-embedding."""
-    try:
-        vacancy.embedding = embed_text(build_vacancy_embedding_text(vacancy))
-        vacancy.responsibilities_embedding = embed_text(build_vacancy_responsibilities_text(vacancy))
-        vacancy.embedding_error = None
-    except EmbeddingError as e:
-        vacancy.embedding = None
-        vacancy.responsibilities_embedding = None
-        vacancy.embedding_error = str(e)
 
 
 def _safe_education_level(value: str | None) -> str:
@@ -143,7 +106,6 @@ async def create_vacancy(
     await db.flush()  # vacancy fields are set, but not yet committed
 
     _compute_skill_canonicals(vacancy)
-    _compute_vacancy_embedding(vacancy)
 
     await db.commit()
     await db.refresh(vacancy)
@@ -198,28 +160,6 @@ async def update_vacancy(
 
     if {"required_skills", "preferred_skills"} & data.keys():
         _compute_skill_canonicals(vacancy)
-
-    if EMBEDDING_RELEVANT_FIELDS & data.keys():
-        _compute_vacancy_embedding(vacancy)
-
-    await db.commit()
-    await db.refresh(vacancy)
-    return vacancy
-
-
-@router.post("/{vacancy_id}/recompute-embedding", response_model=VacancyRead)
-async def recompute_vacancy_embedding(
-    vacancy_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    """Retries embedding generation - useful if it failed earlier (e.g.
-    VOYAGE_API_KEY wasn't configured yet at creation time)."""
-    vacancy = await db.get(Vacancy, vacancy_id)
-    if vacancy is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Vacancy not found")
-
-    _compute_vacancy_embedding(vacancy)
 
     await db.commit()
     await db.refresh(vacancy)
