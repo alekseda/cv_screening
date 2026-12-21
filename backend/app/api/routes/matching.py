@@ -260,8 +260,8 @@ async def score_vacancy_candidates(
     Scoring is a re-runnable action rather than a one-shot at upload time
     precisely because the weights are meant to be tuned: after adjusting a
     vacancy's scoring_weights (or editing its requirements), call this again
-    to see the new ranking. Nothing is re-parsed or re-embedded - it reuses
-    the stored structured data and vectors, so it's cheap to re-run.
+    to see the new ranking. Nothing is re-parsed - it reuses the stored
+    structured data and cached judgements, so it's cheap to re-run.
 
     CONCURRENCY: the two AI judgement calls (job relevance, skill semantic
     fallback) are the slow part - one blocking network call each, per
