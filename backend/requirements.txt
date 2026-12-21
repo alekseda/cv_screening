@@ -18,6 +18,6 @@ pymupdf==1.24.11        # PDF text extraction
 python-docx==1.1.2      # DOCX text extraction
 pytesseract==0.3.13     # OCR fallback (requires system tesseract + aze/rus/eng langpacks)
 pillow==10.4.0
-anthropic==0.39.0       # Claude API - resume structuring
+anthropic==2.23.0       # Claude API - resume structuring
 httpx==0.27.2
 voyageai==0.2.3         # Voyage AI - multilingual embeddings

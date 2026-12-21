@@ -74,7 +74,5 @@ def tool_call_kwargs(model: str, tool: dict, *, strict: bool) -> dict[str, Any]:
     return {
         "tools": [request_tool],
         "tool_choice": {"type": "auto"},
-        # Sent via extra_body so it works with the pinned anthropic SDK
-        # version, which predates the `thinking` parameter.
-        "extra_body": {"thinking": {"type": "between_tools"}},
+        "thinking": {"type": "between_tools"},
     }
