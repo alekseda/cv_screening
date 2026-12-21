@@ -17,31 +17,17 @@ Azerbaijani/Russian/English, scanned or text), and get every candidate ranked
   embedding approaches genuinely don't work (see "How scoring works" below)
 
 ### Model tiering (cost control)
-Two Anthropic model settings, not one - because not every AI call in this
-system needs the same accuracy/cost tradeoff:
-- `ANTHROPIC_MODEL_STRUCTURING_DEFAULT` (default: Claude Haiku 4.5,
-  `claude-haiku-4-5-20251001`) - resume structuring, a mostly-mechanical
-  extraction task. Auto-escalates to `ANTHROPIC_MODEL` (Claude Sonnet 5.5)
-  if the cheap model's output looks unreliable (schema failure,
-  suspiciously empty output on substantial input).
-- `ANTHROPIC_MODEL` (default: Claude Sonnet 5.5, `claude-sonnet-5-5`) -
-  job-relevance judgement (`relevance_judge.py`), the skill semantic
-  fallback (`skill_relevance_judge.py`), job-description extraction
-  (`jd_structurer.py`) and cross-language canonicalization
-  (`canonicalizer.py`). Relevance judging and the skill fallback were
-  deliberately kept on the strong tier after testing showed the
-  cheaper/rule-based alternatives don't work for these specific tasks - see
-  each module's own docstring for what was tried and why it failed.
+Two model settings, because not every AI call needs the same accuracy/cost
+tradeoff:
+- `ANTHROPIC_MODEL_STRUCTURING_DEFAULT` (default: Claude Haiku 4.5) - resume
+  structuring, a mostly-mechanical extraction task. Escalates to
+  `ANTHROPIC_MODEL` when the result looks unreliable.
+- `ANTHROPIC_MODEL` (default: Claude Sonnet 5.5) - job-relevance judgement,
+  the skill semantic fallback, job-description extraction and
+  cross-language canonicalization.
 
-Both are plain env vars (see `.env.example`), so swapping in a different
-provider/model for either tier is a config change, not a code change -
-useful context if you're benchmarking cheaper models for either tier.
-
-Claude Sonnet 5.5 doesn't accept forced tool choice, so every Claude call
-builds its tool arguments through `app/services/llm_tools.py`: Claude 3.x
-and 4.x models (such as the Haiku 4.5 tier) keep forced tool choice, while
-Claude Sonnet 5.5 gets `tool_choice: auto`, `thinking: between_tools` (no
-up-front thinking) and `strict` tools for the small schemas.
+Both are env vars (see `.env.example`), so changing either model needs no
+code changes.
 
 ## Run it — option A: fully via Docker (recommended, since OCR needs system packages)
 
@@ -295,16 +281,13 @@ case - making the match threshold *harder* to clear, not easier).
 
 - **Standard mode** (`accepts_current_students = False`): the usual ladder -
   a higher completed degree satisfies a lower requirement.
-- **Enrollment-window mode** (`accepts_current_students = True`, typical of
-  internship/graduate-programme postings, with `graduation_year_min/max`):
-  an unrelated higher degree earned years ago does **not** auto-qualify.
-  Passes if either (a) currently enrolled at exactly the required level with
-  an expected graduation inside the window, or (b) holds *any* **completed**
-  degree at or above the required level whose graduation year falls inside
-  the window - covering both someone who finished the required level
-  in-window and has since started a higher one, and someone whose lower
-  degree is out-of-window but who went on to complete a higher one that
-  itself lands in the window.
+- **Enrollment-window (`accepts_current_students = True`):** built for
+  internships and graduate programmes with `graduation_year_min/max`,
+  so an older unrelated degree does not auto-qualify. Passes if the
+  candidate is either currently enrolled at the required level with
+  graduation in the window, or holds a completed degree at or above
+  the required level that graduates inside the window.
+ 
 
 Degree names are read via an AZ/RU/EN alias table (`degree_text_to_level`),
 not a raw substring match - an entry reading "Bakalavr" or "бакалавр" never
