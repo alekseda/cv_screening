@@ -29,6 +29,18 @@ tradeoff:
 Both are env vars (see `.env.example`), so changing either model needs no
 code changes.
 
+### Concurrency
+Bulk uploads and bulk scoring run their AI calls in parallel instead of one
+candidate at a time, so a large batch takes roughly as long as one call per
+"round" rather than one call per candidate:
+- `MAX_CONCURRENT_PARSES` (default 8) - résumés parsed at once during upload.
+- `MAX_CONCURRENT_SCORING_CALLS` (default 8) - relevance/skill judgement
+  calls running at once during `POST /vacancies/{id}/score`.
+
+Raise them if your Anthropic rate limits allow; lower them if you see 429
+(rate limit) errors on large batches. Cached judgements are reused, so
+re-scoring an already-scored vacancy makes no AI calls at all.
+
 ## Run it — option A: fully via Docker (recommended, since OCR needs system packages)
 
 ```bash
