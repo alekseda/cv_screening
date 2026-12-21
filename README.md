@@ -11,29 +11,39 @@ Azerbaijani/Russian/English, scanned or text), and get every candidate ranked
 - **Auth**: JWT (python-jose) + bcrypt password hashing
 - **Parsing**: PyMuPDF (PDF text, position-ordered for multi-column layouts),
   python-docx (DOCX text), Tesseract OCR (aze+rus+eng) for scanned pages,
-  Claude (forced tool-use) for structuring into a fixed schema
+  Claude (tool use) for structuring into a fixed schema - Claude Haiku 4.5
+  first, escalating to Claude Sonnet 5.5 when the result looks unreliable
 - **Embeddings**: Voyage AI (`voyage-multilingual-2`, 1024-dim) for
   vacancy/candidate profile similarity
-- **AI judgement calls**: Claude, used where the code found rule-based or
+- **AI judgement calls**: Claude Sonnet 5.5, used where the code found rule-based or
   embedding approaches genuinely don't work (see "How scoring works" below)
 
 ### Model tiering (cost control)
 Two Anthropic model settings, not one - because not every AI call in this
 system needs the same accuracy/cost tradeoff:
-- `ANTHROPIC_MODEL_STRUCTURING_DEFAULT` (default: a Haiku tier) - resume
-  structuring, a mostly-mechanical extraction task. Auto-escalates to
-  `ANTHROPIC_MODEL` if the cheap model's output looks unreliable (schema
-  failure, suspiciously empty output on substantial input).
-- `ANTHROPIC_MODEL` (default: a Sonnet tier, `claude-sonnet-5-5`) - job-relevance judgement
-  (`relevance_judge.py`) and the skill semantic fallback
-  (`skill_relevance_judge.py`). Both were deliberately kept on the strong
-  tier after testing showed the cheaper/rule-based alternatives don't work
-  for these specific tasks - see each module's own docstring for what was
-  tried and why it failed.
+- `ANTHROPIC_MODEL_STRUCTURING_DEFAULT` (default: Claude Haiku 4.5,
+  `claude-haiku-4-5-20251001`) - resume structuring, a mostly-mechanical
+  extraction task. Auto-escalates to `ANTHROPIC_MODEL` (Claude Sonnet 5.5)
+  if the cheap model's output looks unreliable (schema failure,
+  suspiciously empty output on substantial input).
+- `ANTHROPIC_MODEL` (default: Claude Sonnet 5.5, `claude-sonnet-5-5`) -
+  job-relevance judgement (`relevance_judge.py`), the skill semantic
+  fallback (`skill_relevance_judge.py`), job-description extraction
+  (`jd_structurer.py`) and cross-language canonicalization
+  (`canonicalizer.py`). Relevance judging and the skill fallback were
+  deliberately kept on the strong tier after testing showed the
+  cheaper/rule-based alternatives don't work for these specific tasks - see
+  each module's own docstring for what was tried and why it failed.
 
 Both are plain env vars (see `.env.example`), so swapping in a different
 provider/model for either tier is a config change, not a code change -
 useful context if you're benchmarking cheaper models for either tier.
+
+Claude Sonnet 5.5 doesn't accept forced tool choice, so every Claude call
+builds its tool arguments through `app/services/llm_tools.py`: Claude 3.x
+and 4.x models (such as the Haiku 4.5 tier) keep forced tool choice, while
+Claude Sonnet 5.5 gets `tool_choice: auto`, `thinking: between_tools` (no
+up-front thinking) and `strict` tools for the small schemas.
 
 ## Run it — option A: fully via Docker (recommended, since OCR needs system packages)
 
@@ -182,6 +192,7 @@ backend/
     schemas/                  # Pydantic request/response models
     api/routes/                # auth, users, vacancies, candidates, matching
     services/
+      llm_tools.py             # per-model tool-call arguments for every Claude call
       parsing/                # text_extraction, ai_structurer, canonicalizer,
                                #   jd_structurer, experience_calculator, pipeline
       embeddings/              # voyage_client, text_builders
@@ -222,7 +233,7 @@ interrogate. Weights are per-vacancy configurable
 ### Responsibilities & experience: AI-judged relevance, not embeddings
 
 Each of a candidate's jobs is rated 0.0-1.0 for how relevant it is to the
-vacancy's responsibilities, by a single batched Claude call per candidate
+vacancy's responsibilities, by a single batched Claude Sonnet 5.5 call per candidate
 (`relevance_judge.py`), cached per (candidate, vacancy) so re-scoring after a
 weight change is free. The **responsibilities** score is the single
 best-matching job's relevance (not an average - a strong relevant job
@@ -258,7 +269,7 @@ That also means real false negatives: plural/singular mismatches
 described work rather than matching keywords ("collected, cleaned, and
 validated large datasets" *is* data handling, but never says "handling").
 For any requirement the literal pass can't confirm, `skill_relevance_judge.py`
-asks an LLM whether the resume's actual content demonstrates it - cached per
+asks Claude Sonnet 5.5 whether the resume's actual content demonstrates it - cached per
 (candidate, vacancy, requirement) so, again, re-scoring is free. It's
 deliberately conservative (a vague/tangential connection is not a match) with
 one carve-out: genuine MS Excel use is treated as sufficient evidence for
@@ -276,7 +287,7 @@ A requirement written in Azerbaijani ("vizuallaşdırma") should match an
 equivalent English candidate skill ("Data visualization") even though they
 share no literal tokens. `canonicalizer.py` computes an English canonical
 form for both a vacancy's requirements and a candidate's skills (one small
-Claude call each, best-effort - falls back to the original phrases on
+Claude Sonnet 5.5 call each, best-effort - falls back to the original phrases on
 failure). The matcher then scores a requirement's *original* wording and its
 *canonical* form **separately** and takes the better of the two, not their
 token union (unioning was tried first and found to inflate the token count
