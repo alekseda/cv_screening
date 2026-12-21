@@ -28,6 +28,7 @@ from typing import Any
 from anthropic import Anthropic
 
 from app.core.config import settings
+from app.services.llm_tools import tool_call_kwargs
 
 _client: Anthropic | None = None
 
@@ -394,8 +395,9 @@ def _call_model(client: Anthropic, model: str, truncated_text: str, today_str: s
         model=model,
         max_tokens=4096,
         system=_cached_system_blocks(),
-        tools=[RESUME_EXTRACTION_TOOL],
-        tool_choice={"type": "tool", "name": "extract_resume_data"},
+        # Not strict: the schema has more nullable fields than strict tool
+        # use allows (see llm_tools.py). Haiku 4.5 still gets forced tool use.
+        **tool_call_kwargs(model, RESUME_EXTRACTION_TOOL, strict=False),
         messages=[{"role": "user", "content": user_content}],
     )
     return _extract_tool_input(response)

@@ -12,6 +12,7 @@ from typing import Any
 from anthropic import Anthropic
 
 from app.core.config import settings
+from app.services.llm_tools import tool_call_kwargs
 
 _client: Anthropic | None = None
 
@@ -141,8 +142,9 @@ def structure_vacancy(raw_description: str) -> dict[str, Any]:
             model=settings.ANTHROPIC_MODEL,
             max_tokens=4096,
             system=SYSTEM_PROMPT,
-            tools=[JD_EXTRACTION_TOOL],
-            tool_choice={"type": "tool", "name": "extract_vacancy_data"},
+            # Not strict: the schema has more nullable fields than strict
+            # tool use allows (see llm_tools.py).
+            **tool_call_kwargs(settings.ANTHROPIC_MODEL, JD_EXTRACTION_TOOL, strict=False),
             messages=[{"role": "user", "content": f"Job description:\n\n{truncated}"}],
         )
     except Exception as e:

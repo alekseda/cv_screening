@@ -21,6 +21,7 @@ from typing import Any
 from anthropic import Anthropic
 
 from app.core.config import settings
+from app.services.llm_tools import tool_call_kwargs
 
 _client: Anthropic | None = None
 
@@ -89,8 +90,7 @@ def canonicalize_phrases(phrases: list[str]) -> list[str]:
             model=settings.ANTHROPIC_MODEL,
             max_tokens=2048,
             system=SYSTEM_PROMPT,
-            tools=[CANONICALIZE_TOOL],
-            tool_choice={"type": "tool", "name": "canonicalize_phrases"},
+            **tool_call_kwargs(settings.ANTHROPIC_MODEL, CANONICALIZE_TOOL, strict=True),
             messages=[{"role": "user", "content": f"Phrases:\n{numbered}"}],
         )
     except Exception as e:
@@ -248,8 +248,7 @@ def classify_and_canonicalize_phrases(phrases: list[str]) -> tuple[list[str], li
             model=settings.ANTHROPIC_MODEL,
             max_tokens=2048,
             system=CLASSIFY_SYSTEM_PROMPT,
-            tools=[CLASSIFY_CANONICALIZE_TOOL],
-            tool_choice={"type": "tool", "name": "classify_and_canonicalize_phrases"},
+            **tool_call_kwargs(settings.ANTHROPIC_MODEL, CLASSIFY_CANONICALIZE_TOOL, strict=True),
             messages=[{"role": "user", "content": f"Phrases:\n{numbered}"}],
         )
     except Exception as e:

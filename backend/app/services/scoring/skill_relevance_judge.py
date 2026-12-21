@@ -28,6 +28,7 @@ not a vector comparison.
 from anthropic import Anthropic
 
 from app.core.config import settings
+from app.services.llm_tools import tool_call_kwargs
 
 _client: Anthropic | None = None
 
@@ -135,8 +136,7 @@ def judge_skill_relevance(requirements: list[str], resume_text: str) -> dict[str
             model=settings.ANTHROPIC_MODEL,
             max_tokens=2048,
             system=[{"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}],
-            tools=[SKILL_RELEVANCE_TOOL],
-            tool_choice={"type": "tool", "name": "rate_skill_relevance"},
+            **tool_call_kwargs(settings.ANTHROPIC_MODEL, SKILL_RELEVANCE_TOOL, strict=True),
             messages=[{"role": "user", "content": user_content}],
         )
     except Exception as e:

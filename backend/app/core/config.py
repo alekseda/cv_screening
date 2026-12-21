@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     # judgement (relevance_judge.py), which the code's own analysis found
     # needs real language-understanding, not a cost-cut - see that module's
     # docstring for why cosine similarity was tried and rejected there.
-    ANTHROPIC_MODEL: str = "claude-opus-4-8"
+    ANTHROPIC_MODEL: str = "claude-sonnet-5-5"
     # Resume STRUCTURING (ai_structurer.py) is a more mechanical extraction
     # task than relevance judgement, so it runs on a cheaper default model
     # first, with automatic escalation to ANTHROPIC_MODEL only when the

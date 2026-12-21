@@ -24,7 +24,7 @@ system needs the same accuracy/cost tradeoff:
   structuring, a mostly-mechanical extraction task. Auto-escalates to
   `ANTHROPIC_MODEL` if the cheap model's output looks unreliable (schema
   failure, suspiciously empty output on substantial input).
-- `ANTHROPIC_MODEL` (default: an Opus tier) - job-relevance judgement
+- `ANTHROPIC_MODEL` (default: a Sonnet tier, `claude-sonnet-5-5`) - job-relevance judgement
   (`relevance_judge.py`) and the skill semantic fallback
   (`skill_relevance_judge.py`). Both were deliberately kept on the strong
   tier after testing showed the cheaper/rule-based alternatives don't work
