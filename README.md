@@ -5,6 +5,8 @@ Multi-user AI resume-matching tool for recruiters: paste a job description
 Azerbaijani/Russian/English, scanned or text), and get every candidate ranked
 0-100 against that vacancy with a full, auditable breakdown of *why*.
 
+![CV Screening Demo](assets/demo.jpeg)
+
 ## Stack
 - **Backend**: FastAPI (async), SQLAlchemy 2.0, PostgreSQL, Alembic
 - **Frontend**: React (Vite)
